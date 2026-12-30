@@ -1,0 +1,677 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design system definition.
+ *
+ * Default palette: Graphite & Burnished Metallic Gold (data-color-palette="graphite-gold").
+ * Alternate palette selectable in Settings: Classic Sapphire / Sky Crystal (data-color-palette="classic-sapphire").
+ * First screen (#galactic-globe-portal [data-galactic-home="true"]) stays pinned to its original cosmic palette.
+ */
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/* =========================================================================
+ * 1. DEFAULT PALETTE: GRAPHITE & TRUE METALLIC GOLD (zero lemon/bright yellow)
+ * ========================================================================= */
+:root {
+  /* True burnished metallic gold scale (replaces yellow/amber utility tones) */
+  --color-amber-50: #fbf8f1;
+  --color-amber-100: #f3ead6;
+  --color-amber-200: #e4cfa3;
+  --color-amber-300: #d4b46a;
+  --color-amber-400: #c59b3f;
+  --color-amber-500: #b38728;
+  --color-amber-600: #986f1d;
+  --color-amber-700: #7c5814;
+  --color-amber-800: #5f420e;
+  --color-amber-900: #462f09;
+  --color-amber-950: #291a04;
+
+  --color-yellow-50: #fbf8f1;
+  --color-yellow-100: #f3ead6;
+  --color-yellow-200: #e4cfa3;
+  --color-yellow-300: #d4b46a;
+  --color-yellow-400: #c59b3f;
+  --color-yellow-500: #b38728;
+  --color-yellow-600: #986f1d;
+  --color-yellow-700: #7c5814;
+  --color-yellow-800: #5f420e;
+  --color-yellow-900: #462f09;
+  --color-yellow-950: #291a04;
+
+  --study-surface: oklch(0.962 0.008 78);
+  --study-ink: oklch(0.20 0.008 260);
+  --study-muted: oklch(0.46 0.010 260);
+  --study-rule: oklch(0.76 0.042 78);
+  --study-accent: oklch(0.58 0.105 76);
+  --study-accent-ink: oklch(0.985 0.006 80);
+  --study-overlay: oklch(0.13 0.006 260 / 0.82);
+  --app-canvas: oklch(0.942 0.008 78);
+  --study-shadow: 0 8px 28px oklch(0.16 0.008 260 / 0.12);
+  --reference-target-highlight: oklch(0.78 0.095 78 / 0.28);
+  --reference-target-ink: oklch(0.54 0.11 74);
+  --reference-focus-gold: oklch(0.72 0.115 78);
+  --reference-target-rule: oklch(0.60 0.105 76 / 0.72);
+  --radius: 0.625rem;
+  --background: oklch(0.958 0.006 78);
+  --foreground: oklch(0.18 0.008 260);
+  --card: oklch(0.985 0.005 78);
+  --card-foreground: oklch(0.18 0.008 260);
+  --popover: oklch(0.985 0.005 78);
+  --popover-foreground: oklch(0.18 0.008 260);
+  --primary: oklch(0.24 0.008 260);
+  --primary-foreground: oklch(0.91 0.055 78);
+  --secondary: oklch(0.922 0.010 78);
+  --secondary-foreground: oklch(0.22 0.008 260);
+  --muted: oklch(0.928 0.008 78);
+  --muted-foreground: oklch(0.48 0.010 260);
+  --accent: oklch(0.90 0.032 78);
+  --accent-foreground: oklch(0.20 0.008 260);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0.003 80);
+  --border: oklch(0.81 0.028 78);
+  --input: oklch(0.84 0.022 78);
+  --ring: oklch(0.66 0.11 76);
+  --chart-1: oklch(0.68 0.115 76);
+  --chart-2: oklch(0.48 0.015 260);
+  --chart-3: oklch(0.56 0.10 72);
+  --chart-4: oklch(0.78 0.095 80);
+  --chart-5: oklch(0.36 0.012 260);
+  --sidebar: oklch(0.952 0.007 78);
+  --sidebar-foreground: oklch(0.18 0.008 260);
+  --sidebar-primary: oklch(0.60 0.105 76);
+  --sidebar-primary-foreground: oklch(0.985 0.005 80);
+  --sidebar-accent: oklch(0.91 0.026 78);
+  --sidebar-accent-foreground: oklch(0.20 0.008 260);
+  --sidebar-border: oklch(0.81 0.028 78);
+  --sidebar-ring: oklch(0.66 0.11 76);
+}
+
+.dark {
+  --study-surface: oklch(0.20 0.007 260);
+  --study-ink: oklch(0.94 0.010 78);
+  --study-muted: oklch(0.72 0.012 78);
+  --study-rule: oklch(0.46 0.058 76);
+  --study-accent: oklch(0.72 0.11 78);
+  --study-accent-ink: oklch(0.16 0.008 260);
+  --app-canvas: oklch(0.155 0.007 260);
+  --study-shadow: 0 10px 30px oklch(0.06 0.005 260 / 0.52);
+  --background: oklch(0.155 0.007 260);
+  --foreground: oklch(0.95 0.010 78);
+  --card: oklch(0.20 0.008 260);
+  --card-foreground: oklch(0.95 0.010 78);
+  --popover: oklch(0.20 0.008 260);
+  --popover-foreground: oklch(0.95 0.010 78);
+  --primary: oklch(0.72 0.112 78);
+  --primary-foreground: oklch(0.16 0.008 260);
+  --secondary: oklch(0.255 0.009 260);
+  --secondary-foreground: oklch(0.95 0.010 78);
+  --muted: oklch(0.255 0.009 260);
+  --muted-foreground: oklch(0.72 0.012 78);
+  --accent: oklch(0.28 0.020 76);
+  --accent-foreground: oklch(0.94 0.020 78);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0.003 80);
+  --border: oklch(0.72 0.095 78 / 24%);
+  --input: oklch(0.72 0.095 78 / 26%);
+  --ring: oklch(0.72 0.11 78);
+  --chart-1: oklch(0.72 0.115 78);
+  --chart-2: oklch(0.62 0.015 260);
+  --chart-3: oklch(0.64 0.105 73);
+  --chart-4: oklch(0.80 0.09 80);
+  --chart-5: oklch(0.46 0.012 260);
+  --sidebar: oklch(0.185 0.007 260);
+  --sidebar-foreground: oklch(0.95 0.010 78);
+  --sidebar-primary: oklch(0.72 0.112 78);
+  --sidebar-primary-foreground: oklch(0.16 0.008 260);
+  --sidebar-accent: oklch(0.26 0.018 76);
+  --sidebar-accent-foreground: oklch(0.95 0.010 78);
+  --sidebar-border: oklch(0.72 0.095 78 / 24%);
+  --sidebar-ring: oklch(0.72 0.11 78);
+}
+
+/* =========================================================================
+ * 2. PREVIOUS VERSION PALETTE: CLASSIC SAPPHIRE & CRYSTAL SKY
+ * ========================================================================= */
+html[data-color-palette="classic-sapphire"] {
+  --color-amber-50: #f0f9ff;
+  --color-amber-100: #e0f2fe;
+  --color-amber-200: #bae6fd;
+  --color-amber-300: #7dd3fc;
+  --color-amber-400: #38bdf8;
+  --color-amber-500: #0ea5e9;
+  --color-amber-600: #0284c7;
+  --color-amber-700: #0369a1;
+  --color-amber-800: #075985;
+  --color-amber-900: #0c4a6e;
+  --color-amber-950: #082f49;
+
+  --color-zinc-800: #0f294a;
+  --color-zinc-900: #07183b;
+  --color-zinc-950: #041024;
+
+  --study-surface: oklch(0.97 0.012 232);
+  --study-ink: oklch(0.22 0.032 246);
+  --study-muted: oklch(0.48 0.028 242);
+  --study-rule: oklch(0.82 0.042 228);
+  --study-accent: oklch(0.56 0.145 236);
+  --study-accent-ink: oklch(0.985 0.005 230);
+  --study-overlay: oklch(0.14 0.04 252 / 0.78);
+  --app-canvas: oklch(0.95 0.014 232);
+  --study-shadow: 0 8px 28px oklch(0.20 0.06 248 / 0.14);
+  --reference-target-highlight: oklch(0.84 0.11 224 / 0.30);
+  --reference-target-ink: oklch(0.50 0.16 242);
+  --reference-focus-gold: oklch(0.74 0.14 224);
+  --reference-target-rule: oklch(0.60 0.14 234 / 0.72);
+  --background: oklch(0.965 0.012 232);
+  --foreground: oklch(0.20 0.032 246);
+  --card: oklch(0.99 0.008 230);
+  --card-foreground: oklch(0.20 0.032 246);
+  --popover: oklch(0.99 0.008 230);
+  --popover-foreground: oklch(0.20 0.032 246);
+  --primary: oklch(0.52 0.155 240);
+  --primary-foreground: oklch(0.985 0.005 230);
+  --secondary: oklch(0.92 0.024 230);
+  --secondary-foreground: oklch(0.24 0.035 246);
+  --muted: oklch(0.93 0.018 230);
+  --muted-foreground: oklch(0.48 0.03 242);
+  --accent: oklch(0.90 0.04 228);
+  --accent-foreground: oklch(0.22 0.04 246);
+  --border: oklch(0.82 0.038 228);
+  --input: oklch(0.85 0.03 228);
+  --ring: oklch(0.64 0.145 232);
+}
+
+html.dark[data-color-palette="classic-sapphire"] {
+  --study-surface: oklch(0.20 0.042 252);
+  --study-ink: oklch(0.95 0.012 228);
+  --study-muted: oklch(0.74 0.035 228);
+  --study-rule: oklch(0.48 0.095 232);
+  --study-accent: oklch(0.75 0.14 222);
+  --study-accent-ink: oklch(0.14 0.04 252);
+  --app-canvas: oklch(0.14 0.042 254);
+  --study-shadow: 0 10px 32px oklch(0.06 0.03 256 / 0.62);
+  --background: oklch(0.14 0.042 254);
+  --foreground: oklch(0.95 0.012 228);
+  --card: oklch(0.20 0.042 252);
+  --card-foreground: oklch(0.95 0.012 228);
+  --popover: oklch(0.20 0.042 252);
+  --popover-foreground: oklch(0.95 0.012 228);
+  --primary: oklch(0.74 0.145 222);
+  --primary-foreground: oklch(0.14 0.04 252);
+  --secondary: oklch(0.26 0.05 250);
+  --secondary-foreground: oklch(0.95 0.012 228);
+  --muted: oklch(0.25 0.048 250);
+  --muted-foreground: oklch(0.74 0.035 228);
+  --accent: oklch(0.28 0.065 244);
+  --accent-foreground: oklch(0.95 0.018 228);
+  --border: oklch(0.72 0.13 224 / 26%);
+  --input: oklch(0.72 0.13 224 / 28%);
+  --ring: oklch(0.74 0.14 222);
+}
+
+/* =========================================================================
+ * 3. FIRST SCREEN (GALACTIC GLOBE & ORBS): ALWAYS ORIGINAL COSMIC COLORS
+ * ========================================================================= */
+[data-galactic-home="true"] {
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-amber-950: #451a03;
+  --color-yellow-50: #fefce8;
+  --color-yellow-100: #fef9c3;
+  --color-yellow-200: #fef08a;
+  --color-yellow-300: #fde047;
+  --color-yellow-400: #facc15;
+  --color-yellow-500: #eab308;
+  --color-zinc-800: #27272a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+}
+
+/* =========================================================================
+ * 4. DESKTOP CHAVRUTA VIDEO PERFORMANCE MODE
+ *    Pause full-screen backdrop blurs and ambient pulse/glow animations
+ *    while ChavrutaPanel is open so the browser does not repaint the entire
+ *    viewport on every rabbi video frame.
+ * ========================================================================= */
+@media (min-width: 768px) {
+  html[data-chavruta-active="true"] [class*="backdrop-blur"],
+  html[data-chavruta-active="true"] .backdrop-blur-xs,
+  html[data-chavruta-active="true"] .backdrop-blur-sm,
+  html[data-chavruta-active="true"] .backdrop-blur-md,
+  html[data-chavruta-active="true"] .backdrop-blur-lg,
+  html[data-chavruta-active="true"] .backdrop-blur-xl,
+  html[data-chavruta-active="true"] .backdrop-blur-2xl {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html[data-chavruta-active="true"] [class*="animate-pulse"],
+  html[data-chavruta-active="true"] [class*="animate-ping"],
+  html[data-chavruta-active="true"] [class*="animate-bounce"],
+  html[data-chavruta-active="true"] [class*="motion-safe:animate-[pulse"] {
+    animation: none !important;
+  }
+}
+
+/* =========================================================================
+ * 5. CHAVRUTA SYNCHRONIZED READING HIGHLIGHTS (CSS Custom Highlight API)
+ *    Whole sentence wash + exact spoken word emphasis without DOM mutation.
+ * ========================================================================= */
+::highlight(chavruta-sentence) {
+  background-color: rgba(251, 191, 36, 0.24);
+}
+
+::highlight(chavruta-word) {
+  background-color: rgba(245, 158, 11, 0.64);
+  color: inherit;
+  text-decoration: underline 2.5px solid #b45309;
+}
+
+.dark ::highlight(chavruta-sentence) {
+  background-color: rgba(251, 191, 36, 0.24);
+}
+
+.dark ::highlight(chavruta-word) {
+  background-color: rgba(251, 191, 36, 0.56);
+  color: #fffbeb;
+  text-decoration: underline 2.5px solid #fde047;
+}
+
+/* =========================================================================
+ * 6. CHAVRUTA LUXURY MIDNIGHT-NAVY & CHAMPAGNE-GOLD SHELL (MOCKUP MATCH)
+ * ========================================================================= */
+@layer components {
+  .chavruta-outer-frame {
+    position: relative;
+    border-radius: 30px;
+    padding: 2px;
+    background: linear-gradient(
+      148deg,
+      #fff7d8 0%,
+      #f2c96c 8%,
+      #b7862e 18%,
+      #423114 34%,
+      #1a253d 50%,
+      #3d2f16 66%,
+      #e8b654 83%,
+      #fff4ca 91%,
+      #6f501a 100%
+    );
+    box-shadow:
+      0 0 28px rgba(232, 182, 78, 0.28),
+      0 0 60px rgba(10, 20, 48, 0.85),
+      0 18px 44px rgba(0, 0, 0, 0.84);
+  }
+
+  .chavruta-inner-shell {
+    position: relative;
+    border-radius: 28px;
+    background:
+      radial-gradient(ellipse 30% 18% at 2% 1%, rgba(255, 232, 165, 0.34) 0%, transparent 72%),
+      radial-gradient(ellipse 26% 16% at 98% 2%, rgba(255, 214, 122, 0.18) 0%, transparent 70%),
+      radial-gradient(ellipse 24% 16% at 5% 15%, rgba(22, 232, 136, 0.26) 0%, transparent 74%),
+      radial-gradient(ellipse 26% 20% at 5% 54%, rgba(255, 186, 48, 0.28) 0%, transparent 72%),
+      radial-gradient(ellipse 22% 15% at 5% 75%, rgba(248, 48, 86, 0.2) 0%, transparent 72%),
+      radial-gradient(ellipse 34% 24% at 70% 99%, rgba(255, 218, 128, 0.28) 0%, transparent 74%),
+      linear-gradient(180deg, #091224 0%, #050a16 48%, #03060f 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 198, 0.32),
+      inset 0 -1px 0 rgba(240, 196, 102, 0.18);
+  }
+
+  .chavruta-header-shell {
+    position: relative;
+    background:
+      radial-gradient(ellipse 36% 100% at 4% 10%, rgba(255, 224, 142, 0.2) 0%, transparent 65%),
+      linear-gradient(180deg, #111d36 0%, #091122 68%, #050a14 100%);
+  }
+
+  .chavruta-brand-wordmark {
+    font-family: Georgia, 'Playfair Display', 'Times New Roman', serif;
+    color: #f7d890;
+    text-shadow:
+      0 0 14px rgba(246, 204, 108, 0.48),
+      0 1px 2px rgba(0, 0, 0, 0.85);
+  }
+
+  .chavruta-stage-outer {
+    position: relative;
+    border-radius: 30px;
+    padding: 2px;
+    background: linear-gradient(
+      152deg,
+      #fff5d0 0%,
+      #e6b655 16%,
+      #63491c 38%,
+      #9a742f 58%,
+      #f8d380 84%,
+      #fff3ca 100%
+    );
+    box-shadow:
+      0 0 26px rgba(238, 188, 82, 0.32),
+      0 0 8px rgba(255, 228, 148, 0.26),
+      0 14px 34px rgba(0, 0, 0, 0.8);
+  }
+
+  .chavruta-stage-inner {
+    position: relative;
+    border-radius: 28px;
+    background: #050914;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 228, 156, 0.3),
+      inset 0 0 0 4px #04070f,
+      inset 0 0 0 5px rgba(226, 178, 82, 0.26);
+  }
+
+  /* Sculpted 3D metallic obsidian medallion base */
+  .chavruta-medallion {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    border-radius: 999px;
+    border: 1.5px solid rgba(236, 214, 162, 0.62);
+    background:
+      radial-gradient(ellipse 84% 46% at 50% 6%, rgba(255, 255, 255, 0.22) 0%, transparent 64%),
+      radial-gradient(ellipse 75% 32% at 50% 96%, rgba(242, 200, 112, 0.08) 0%, transparent 72%),
+      linear-gradient(180deg, #212b3f 0%, #0e1627 48%, #050811 100%);
+    color: #f8f5ee;
+    box-shadow:
+      inset 0 1px 1.5px rgba(255, 250, 236, 0.44),
+      inset 0 -4px 8px rgba(0, 0, 0, 0.78),
+      0 0 0 1px rgba(6, 10, 20, 0.65),
+      0 6px 14px rgba(0, 0, 0, 0.74);
+    transition: transform 140ms ease, filter 140ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chavruta-medallion {
+      transition: none;
+    }
+  }
+
+  .chavruta-medallion:hover:not(:disabled) {
+    border-color: rgba(255, 226, 146, 0.96);
+    filter: brightness(1.12);
+  }
+
+  .chavruta-medallion:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+
+  .chavruta-medallion-gold {
+    border: 1.8px solid #ffda75;
+    background:
+      radial-gradient(ellipse 86% 56% at 50% 18%, rgba(255, 218, 108, 0.46) 0%, transparent 70%),
+      radial-gradient(ellipse 80% 44% at 50% 88%, rgba(255, 174, 34, 0.34) 0%, transparent 72%),
+      linear-gradient(180deg, #69440a 0%, #2f1d04 52%, #140c02 100%);
+    color: #ffe8a3;
+    box-shadow:
+      0 0 18px rgba(255, 194, 52, 0.88),
+      0 0 38px rgba(255, 166, 26, 0.42),
+      inset 0 1.5px 2px rgba(255, 244, 204, 0.85),
+      inset 0 -4px 8px rgba(0, 0, 0, 0.62);
+  }
+
+  .chavruta-medallion-emerald {
+    border: 1.8px solid #78ffbe;
+    background:
+      radial-gradient(ellipse 82% 52% at 50% 14%, rgba(145, 255, 202, 0.52) 0%, transparent 68%),
+      radial-gradient(ellipse 78% 42% at 50% 90%, rgba(18, 226, 128, 0.36) 0%, transparent 72%),
+      linear-gradient(180deg, #24d982 0%, #0d9251 52%, #054628 100%);
+    color: #ffffff;
+    box-shadow:
+      0 0 20px rgba(38, 242, 146, 0.92),
+      0 0 42px rgba(16, 206, 114, 0.44),
+      inset 0 1.5px 2px rgba(232, 255, 242, 0.9),
+      inset 0 -4px 8px rgba(0, 42, 24, 0.58);
+  }
+
+  .chavruta-medallion-crimson {
+    border: 1.8px solid #ff728b;
+    background:
+      radial-gradient(ellipse 80% 54% at 50% 16%, rgba(255, 148, 168, 0.4) 0%, transparent 70%),
+      linear-gradient(180deg, #d62b4c 0%, #82132a 54%, #3e0713 100%);
+    color: #ffffff;
+    box-shadow:
+      0 0 22px rgba(255, 62, 102, 0.8),
+      0 0 42px rgba(255, 45, 86, 0.38),
+      inset 0 1.5px 2px rgba(255, 226, 234, 0.78),
+      inset 0 -4px 8px rgba(45, 0, 10, 0.62);
+  }
+
+  .chavruta-medallion-gold-edge {
+    border-color: rgba(246, 204, 106, 0.8);
+    box-shadow:
+      inset 0 1px 1.5px rgba(255, 246, 214, 0.42),
+      inset 0 -4px 8px rgba(0, 0, 0, 0.76),
+      0 0 14px rgba(242, 188, 72, 0.26),
+      0 6px 14px rgba(0, 0, 0, 0.74);
+  }
+
+  /* Compact horizontal obsidian-and-gold medallion action button for scrollable rail */
+  .chavruta-medallion-chip {
+    position: relative;
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    height: 28px;
+    width: auto;
+    padding: 0 0.65rem;
+    border-radius: 999px;
+    border: 1px solid rgba(236, 214, 162, 0.38);
+    background:
+      radial-gradient(ellipse 86% 52% at 50% 6%, rgba(255, 255, 255, 0.16) 0%, transparent 66%),
+      linear-gradient(180deg, #1d273b 0%, #0d1525 52%, #060a14 100%);
+    color: rgba(254, 243, 199, 0.92);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 250, 236, 0.28),
+      inset 0 -2px 5px rgba(0, 0, 0, 0.72),
+      0 2px 8px rgba(0, 0, 0, 0.56);
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition:
+      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 140ms ease,
+      border-color 160ms ease,
+      box-shadow 180ms ease,
+      filter 140ms ease;
+  }
+
+  .chavruta-medallion-chip:hover:not(:disabled) {
+    border-color: rgba(246, 204, 106, 0.85);
+    filter: brightness(1.1);
+    transform: translateY(-0.5px);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 248, 224, 0.38),
+      inset 0 -2px 5px rgba(0, 0, 0, 0.68),
+      0 0 12px rgba(242, 188, 72, 0.24),
+      0 4px 10px rgba(0, 0, 0, 0.64);
+  }
+
+  .chavruta-medallion-chip:active:not(:disabled) {
+    transform: scale(0.94);
+    filter: brightness(1.02);
+  }
+
+  .chavruta-medallion-chip-gold {
+    border-color: rgba(255, 218, 117, 0.88);
+    background:
+      radial-gradient(ellipse 86% 56% at 50% 18%, rgba(255, 218, 108, 0.36) 0%, transparent 72%),
+      linear-gradient(180deg, #5d3c09 0%, #2a1a04 56%, #130b02 100%);
+    color: #ffeaad;
+    box-shadow:
+      inset 0 1px 1.5px rgba(255, 244, 204, 0.56),
+      inset 0 -3px 6px rgba(0, 0, 0, 0.62),
+      0 0 12px rgba(255, 194, 52, 0.32),
+      0 3px 9px rgba(0, 0, 0, 0.6);
+  }
+
+  .chavruta-medallion-chip-emerald {
+    border-color: rgba(110, 231, 183, 0.72);
+    background:
+      radial-gradient(ellipse 82% 52% at 50% 14%, rgba(52, 211, 153, 0.32) 0%, transparent 70%),
+      linear-gradient(180deg, #0d5e3d 0%, #073824 58%, #031d13 100%);
+    color: #d1fae5;
+    box-shadow:
+      inset 0 1px 1.5px rgba(209, 250, 229, 0.42),
+      inset 0 -3px 6px rgba(0, 26, 16, 0.65),
+      0 0 12px rgba(16, 185, 129, 0.3),
+      0 3px 9px rgba(0, 0, 0, 0.6);
+  }
+
+  .chavruta-medallion-chip-sky {
+    border-color: rgba(125, 211, 252, 0.66);
+    background:
+      radial-gradient(ellipse 82% 52% at 50% 14%, rgba(56, 189, 248, 0.28) 0%, transparent 70%),
+      linear-gradient(180deg, #0f3f63 0%, #08243a 58%, #041321 100%);
+    color: #e0f2fe;
+    box-shadow:
+      inset 0 1px 1.5px rgba(224, 242, 254, 0.4),
+      inset 0 -3px 6px rgba(0, 14, 28, 0.68),
+      0 0 12px rgba(56, 189, 248, 0.26),
+      0 3px 9px rgba(0, 0, 0, 0.6);
+  }
+
+  .chavruta-rail-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    width: 24px;
+    border-radius: 999px;
+    border: 1px solid rgba(243, 203, 119, 0.55);
+    background: linear-gradient(180deg, #1b2538 0%, #0b1220 100%);
+    color: #ffe8a6;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+    transition: transform 140ms ease, opacity 160ms ease, border-color 160ms ease;
+  }
+
+  .chavruta-rail-arrow:hover:not(:disabled) {
+    border-color: rgba(255, 226, 146, 0.92);
+    transform: scale(1.06);
+  }
+
+  .chavruta-rail-arrow:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chavruta-medallion-chip,
+    .chavruta-rail-arrow {
+      transition: none;
+    }
+    .chavruta-medallion-chip:hover:not(:disabled),
+    .chavruta-medallion-chip:active:not(:disabled),
+    .chavruta-rail-arrow:hover:not(:disabled),
+    .chavruta-rail-arrow:active:not(:disabled) {
+      transform: none;
+    }
+  }
+
+  .chavruta-pill-live {
+    border: 1.5px solid #ff5a74;
+    background:
+      radial-gradient(ellipse 75% 78% at 28% 50%, rgba(255, 62, 98, 0.36) 0%, transparent 72%),
+      linear-gradient(180deg, #541221 0%, #26070f 56%, #130308 100%);
+    color: #fff6f8;
+    box-shadow:
+      0 0 18px rgba(255, 54, 92, 0.66),
+      inset 0 1px 1.5px rgba(255, 208, 218, 0.52),
+      0 5px 12px rgba(0, 0, 0, 0.72);
+  }
+
+  .chavruta-pill-comp {
+    border: 1.5px solid rgba(238, 200, 112, 0.84);
+    background:
+      radial-gradient(ellipse 80% 58% at 50% 8%, rgba(255, 228, 156, 0.2) 0%, transparent 70%),
+      linear-gradient(180deg, #222b40 0%, #0e1422 56%, #060912 100%);
+    color: #fbf2da;
+    box-shadow:
+      0 0 14px rgba(226, 180, 76, 0.24),
+      inset 0 1px 1.5px rgba(255, 242, 200, 0.4),
+      0 5px 12px rgba(0, 0, 0, 0.72);
+  }
+
+  .chavruta-status-capsule {
+    border-radius: 15px;
+    border: 1.25px solid rgba(244, 202, 108, 0.44);
+    background:
+      radial-gradient(ellipse 36% 100% at 6% 50%, rgba(245, 190, 72, 0.16) 0%, transparent 70%),
+      linear-gradient(180deg, #131d33 0%, #09101f 58%, #040812 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 196, 0.26),
+      inset 0 -2px 6px rgba(0, 0, 0, 0.6),
+      0 6px 16px rgba(0, 0, 0, 0.68);
+  }
+}
+

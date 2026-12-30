@@ -1,0 +1,708 @@
+import { createFileRoute } from '@tanstack/react-router';
+import {
+  normalizeProviderPreference,
+  normalizeTorahAiLang,
+  normalizeTorahStudyLevel,
+  normalizeTorahStudyMode,
+  normalizeTorahTopicScope,
+  type TorahAiLang,
+  type TorahHistoryTurn,
+  type TorahSseEvent,
+  type TorahTopicScope,
+} from '@/features/torahAi/torahAiTypes';
+import { ensureChavrutaRuntimeEnv } from '@/server/chavrutaRoomStore';
+import { isAllowedRequestOrigin } from '@/server/geminiRouter';
+import {
+  checkTorahGlobalRateLimit,
+  getClientIp,
+  isValidUuid,
+  tryVerifyTorahBearerUser,
+} from '@/server/torahAiAuth';
+import {
+  resolveTorahProvider,
+  streamTorahAiResponse,
+  TorahProviderError,
+  type ResolvedTorahProvider,
+} from '@/server/torahAiStream';
+import {
+  containsLeakedInternalToken,
+  safeStreamProseLength,
+} from '@/server/torahCitationValidator';
+import { type RetrievalDeps, type RetrievalOutput } from '@/server/torahRetrieval';
+import {
+  buildEngineRetrievalQuery,
+  buildEngineSystemPrompt,
+  retrieveEngineSourcesWithFallback,
+  validateEngineAnswer,
+  verifyEngineSources,
+  type EngineRetrievalFallbackDeps,
+} from '@/server/torahIntelligenceEngine';
+import {
+  consumeGuestTeacherAnswer,
+  redactTeacherEvaluationForClient,
+} from '@/server/torahTeacherRevealStore';
+import {
+  checkQuotaAllowance,
+  createTorahRequestTraceId,
+  loadPlatformSettings,
+  loadUserSubscription,
+  recordPlatformUsageEvent,
+} from '@/server/torahPlatformConfig';
+import type { TorahPlanTier } from '@/features/torahAi/torahPlatformTypes';
+
+const MAX_QUESTION_LEN = 4000;
+const GUEST_RATE_LIMIT_PER_MIN = 12;
+const USER_RATE_LIMIT_PER_MIN = 30;
+
+function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      ...(extraHeaders ?? {}),
+    },
+  });
+}
+
+function formatSseEvent(event: TorahSseEvent): string {
+  return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+}
+
+function isMissingColumnError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const rec = err as { code?: unknown; message?: unknown };
+  const code = typeof rec.code === 'string' ? rec.code : '';
+  const msg = typeof rec.message === 'string' ? rec.message : '';
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    /column .* does not exist|could not find the .* column/i.test(msg)
+  );
+}
+
+/**
+ * Keeps follow-up turns across ALL study modes (qa, compare_opinions, deep_study,
+ * teacher, structured_study) anchored to relevant prior user turns while stopping
+ * cleanly at unrelated topic boundaries.
+ */
+export function buildRetrievalQuery(
+  question: string,
+  mode: string,
+  history: TorahHistoryTurn[],
+): string {
+  return buildEngineRetrievalQuery(question, mode, history);
+}
+
+export type TranslationFallbackDeps = EngineRetrievalFallbackDeps;
+
+/**
+ * Delegates directly to the shared Torah Intelligence Engine retrieval pipeline
+ * so Torah AI Rabbi and Chavruta Live obey identical retrieval and fallback rules.
+ */
+export async function runTorahRetrievalWithTranslationFallback(params: {
+  query: string;
+  scope: TorahTopicScope;
+  lang?: TorahAiLang | undefined;
+  maxSources?: number | undefined;
+  provider: ResolvedTorahProvider;
+  geminiApiKey?: string | undefined;
+  runtimeEnv?: unknown;
+  signal?: AbortSignal | undefined;
+  retrievalDeps?: RetrievalDeps | undefined;
+  deps?: TranslationFallbackDeps | undefined;
+}): Promise<RetrievalOutput> {
+  return retrieveEngineSourcesWithFallback(params);
+}
+
+function sanitizeHistory(raw: unknown): TorahHistoryTurn[] {
+  if (!Array.isArray(raw)) return [];
+  const turns: TorahHistoryTurn[] = [];
+  for (const item of raw.slice(-12)) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const role = rec['role'] === 'assistant' ? 'assistant' : rec['role'] === 'user' ? 'user' : null;
+    const content = typeof rec['content'] === 'string' ? rec['content'].trim().slice(0, 3500) : '';
+    if (role && content) turns.push({ role, content });
+  }
+  return turns;
+}
+
+/** Strips lines or sentences containing internal prompt/retrieval tokens from live SSE deltas. */
+export function filterStreamDeltaText(chunk: string): string {
+  if (!chunk || !containsLeakedInternalToken(chunk)) return chunk;
+  const keptLines = chunk
+    .split('\n')
+    .map((line) => {
+      if (!containsLeakedInternalToken(line)) return line;
+      return line
+        .split(/(?<=[.!?।])\s+/)
+        .filter((s) => s.trim().length > 0 && !containsLeakedInternalToken(s))
+        .join(' ');
+    })
+    .filter((line) => line.length > 0);
+  const rebuilt = keptLines.join('\n');
+  return containsLeakedInternalToken(rebuilt) ? '' : rebuilt;
+}
+
+export async function handleTorahAskPost(request: Request): Promise<Response> {
+  const runtimeEnv = await ensureChavrutaRuntimeEnv(request);
+
+  if (!isAllowedRequestOrigin(request, runtimeEnv)) {
+    return jsonResponse(
+      { error: 'origin_forbidden', message: 'Request origin is not permitted.' },
+      403,
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await request.json();
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return jsonResponse({ error: 'invalid_json', message: 'Expected a JSON object body.' }, 400);
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ error: 'invalid_json', message: 'Invalid JSON request body.' }, 400);
+  }
+
+  if (body['action'] === 'reveal_teacher_answer') {
+    const rateKey = `torah:reveal:ip:${getClientIp(request)}`;
+    const limit = await checkTorahGlobalRateLimit(rateKey, 20, 60_000, runtimeEnv);
+    if (!limit.allowed) {
+      return jsonResponse(
+        { error: 'rate_limited', message: 'Too many reveal requests. Please wait.' },
+        429,
+        { 'Retry-After': String(limit.retryAfterSec) },
+      );
+    }
+    const revealToken = typeof body['revealToken'] === 'string' ? body['revealToken'].trim() : '';
+    if (!revealToken || revealToken.length > 128) {
+      return jsonResponse(
+        { error: 'invalid_reveal_token', message: 'Valid revealToken is required.' },
+        400,
+      );
+    }
+    const fullAnswer = consumeGuestTeacherAnswer(revealToken);
+    if (!fullAnswer) {
+      return jsonResponse(
+        {
+          error: 'reveal_unavailable',
+          message: 'Expected answer expired or has already been revealed.',
+        },
+        404,
+      );
+    }
+    return jsonResponse({ ok: true, fullAnswer });
+  }
+
+  const question =
+    typeof body['question'] === 'string' ? body['question'].trim().slice(0, MAX_QUESTION_LEN) : '';
+  if (!question) {
+    return jsonResponse(
+      { error: 'missing_question', message: 'Please enter a Torah study question.' },
+      400,
+    );
+  }
+
+  const lang = normalizeTorahAiLang(typeof body['lang'] === 'string' ? body['lang'] : 'ka');
+  const scope = normalizeTorahTopicScope(typeof body['scope'] === 'string' ? body['scope'] : 'all');
+  const mode = normalizeTorahStudyMode(typeof body['mode'] === 'string' ? body['mode'] : 'qa');
+  const studyLevel = normalizeTorahStudyLevel(
+    typeof body['studyLevel'] === 'string' ? body['studyLevel'] : 'intermediate',
+  );
+  const revealAnswer = body['revealAnswer'] === true;
+  const lessonTopic =
+    typeof body['lessonTopic'] === 'string' ? body['lessonTopic'].trim().slice(0, 120) : undefined;
+  const providerPref = normalizeProviderPreference(
+    typeof body['provider'] === 'string' ? body['provider'] : 'auto',
+  );
+  const history = sanitizeHistory(body['history']);
+  const requestedSessionId =
+    typeof body['sessionId'] === 'string' && isValidUuid(body['sessionId'])
+      ? body['sessionId'].trim()
+      : undefined;
+
+  const requestId = createTorahRequestTraceId();
+  const requestStartMs = Date.now();
+  const authedUser = await tryVerifyTorahBearerUser(request, runtimeEnv);
+  const subjectKey = authedUser ? `user:${authedUser.userId}` : `guest:${getClientIp(request)}`;
+  const rateKey = authedUser ? `torah:user:${authedUser.userId}` : `torah:ip:${getClientIp(request)}`;
+  const rateLimit = await checkTorahGlobalRateLimit(
+    rateKey,
+    authedUser ? USER_RATE_LIMIT_PER_MIN : GUEST_RATE_LIMIT_PER_MIN,
+    60_000,
+    runtimeEnv,
+  );
+  if (!rateLimit.allowed) {
+    return jsonResponse(
+      {
+        error: 'rate_limited',
+        requestId,
+        message: 'Too many requests. Please wait before asking another question.',
+      },
+      429,
+      { 'Retry-After': String(rateLimit.retryAfterSec), 'x-request-id': requestId },
+    );
+  }
+
+  // Server-side plan & quota enforcement (never trusts client-supplied plan)
+  const subscription = authedUser
+    ? await loadUserSubscription(authedUser.userId, authedUser.supabase, runtimeEnv)
+    : null;
+  const effectivePlan: TorahPlanTier = subscription ? subscription.entitlements.plan : 'guest';
+  const quotaCheck = await checkQuotaAllowance({
+    subjectKey,
+    plan: effectivePlan,
+    mode,
+    runtimeEnv,
+  });
+  if (!quotaCheck.allowed && quotaCheck.action === 'block') {
+    void recordPlatformUsageEvent({
+      requestId,
+      userId: authedUser?.userId ?? null,
+      subjectKey,
+      plan: effectivePlan,
+      mode,
+      provider: 'none',
+      status: 'quota_blocked',
+      errorCode: quotaCheck.reason ?? 'quota_exceeded',
+      runtimeEnv,
+    });
+    return jsonResponse(
+      {
+        error: 'quota_exceeded',
+        code: 'quota_exceeded',
+        reason: quotaCheck.reason,
+        requestId,
+        enforcementScope: quotaCheck.summary.enforcementScope,
+        message:
+          'Your usage quota has been reached for this period. Please try again later or upgrade your plan.',
+      },
+      429,
+      { 'x-request-id': requestId },
+    );
+  }
+
+  const platformSettings = await loadPlatformSettings(runtimeEnv);
+  const resolvedPref =
+    providerPref === 'auto' ? platformSettings.defaultProvider : providerPref;
+  let provider = resolveTorahProvider(request, resolvedPref, runtimeEnv, platformSettings.openaiModel);
+  // Honor admin provider disable flags when credentials are present
+  if (
+    (provider.provider === 'gemini' && !platformSettings.geminiEnabled) ||
+    (provider.provider === 'openai' && !platformSettings.openaiEnabled)
+  ) {
+    const fallback = platformSettings.fallbackProvider;
+    const canFallback =
+      fallback !== 'none' &&
+      fallback !== provider.provider &&
+      ((fallback === 'gemini' && platformSettings.geminiEnabled) ||
+        (fallback === 'openai' && platformSettings.openaiEnabled));
+    provider = canFallback
+      ? resolveTorahProvider(request, fallback, runtimeEnv, platformSettings.openaiModel)
+      : { provider: 'none', apiKey: '', source: 'none', model: '' };
+  }
+  if (provider.provider === 'none') {
+    return jsonResponse(
+      {
+        error: 'missing_key',
+        code: 'missing_key',
+        requestId,
+        message:
+          'No AI provider key is configured on the server. Add GEMINI_API_KEY (or OPENAI_API_KEY) or enter your own API key in Settings.',
+      },
+      503,
+      { 'x-request-id': requestId },
+    );
+  }
+
+  let runtimeFallbackProvider: ResolvedTorahProvider | undefined;
+  const fallbackName = platformSettings.fallbackProvider;
+  if (
+    providerPref === 'auto' &&
+    provider.source !== 'byok' &&
+    fallbackName !== 'none' &&
+    fallbackName !== provider.provider &&
+    ((fallbackName === 'gemini' && platformSettings.geminiEnabled) ||
+      (fallbackName === 'openai' && platformSettings.openaiEnabled))
+  ) {
+    const candidate = resolveTorahProvider(request, fallbackName, runtimeEnv, platformSettings.openaiModel);
+    if (
+      candidate.provider !== 'none' &&
+      candidate.provider !== provider.provider &&
+      candidate.apiKey
+    ) {
+      runtimeFallbackProvider = candidate;
+    }
+  }
+
+  // Use a Gemini key for semantic embeddings when available
+  const embeddingKey = provider.provider === 'gemini' ? provider.apiKey : undefined;
+
+  const encoder = new TextEncoder();
+  const streamAbort = new AbortController();
+  const onRequestAbort = () => streamAbort.abort();
+  request.signal.addEventListener('abort', onRequestAbort, { once: true });
+
+  const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      streamAbort.abort();
+    },
+    async start(controller) {
+      const send = (evt: TorahSseEvent) => {
+        if (streamAbort.signal.aborted) return;
+        try {
+          controller.enqueue(encoder.encode(formatSseEvent(evt)));
+        } catch {
+          streamAbort.abort();
+        }
+      };
+
+      try {
+        // 1. Retrieval-first pass (Hebrew-only pgvector + live Sefaria + offline-reference pipeline)
+        const retrievalQuery = buildRetrievalQuery(question, mode, history);
+        const retrieval = await runTorahRetrievalWithTranslationFallback({
+          query: retrievalQuery,
+          scope,
+          lang,
+          maxSources: 10,
+          provider,
+          geminiApiKey: embeddingKey,
+          runtimeEnv,
+          signal: streamAbort.signal,
+        });
+        if (streamAbort.signal.aborted) return;
+
+        const verifiedSources = verifyEngineSources(retrieval.sources);
+        send({
+          type: 'retrieval',
+          pgvectorCount: retrieval.pgvectorCount,
+          sefariaCount: retrieval.sefariaCount,
+          offlineReferenceCount: retrieval.offlineReferenceCount ?? 0,
+          totalRetrieved: verifiedSources.length,
+          retrievalStatus: retrieval.retrievalStatus,
+          diagnostics: retrieval.diagnostics,
+          sources: verifiedSources.map((s) => ({
+            sourceId: s.sourceId,
+            canonicalRef: s.canonicalRef,
+            heRef: s.heRef,
+            corpus: s.corpus,
+            retrievalOrigin: s.retrievalOrigin,
+            verificationLevel: s.verificationLevel,
+          })),
+        });
+
+        const systemPrompt = buildEngineSystemPrompt({
+          lang,
+          scope,
+          mode,
+          studyLevel,
+          revealAnswer,
+          lessonTopic,
+          question,
+          history,
+          retrievedSources: verifiedSources,
+        });
+
+        let activeProvider = provider.provider;
+        let selectedModel = provider.model;
+        let fullRawOutput = '';
+        let emittedProseLen = 0;
+
+        for await (const chunk of streamTorahAiResponse({
+          provider,
+          fallbackProvider: runtimeFallbackProvider,
+          systemPrompt,
+          history,
+          question,
+          signal: streamAbort.signal,
+          onModelSelected: (m) => {
+            selectedModel = m;
+          },
+          onProviderSelected: (prov, m) => {
+            activeProvider = prov;
+            selectedModel = m;
+          },
+        })) {
+          if (streamAbort.signal.aborted) return;
+          fullRawOutput += chunk;
+          const safeLen = safeStreamProseLength(fullRawOutput);
+          if (safeLen > emittedProseLen) {
+            const safeSlice = fullRawOutput.slice(0, safeLen);
+            // Hold back the trailing partial sentence/line until a delimiter arrives so
+            // multi-chunk internal tokens (e.g. "RETRIEVED_SOURCES=NONE") never leak live.
+            const flushIdx = Math.max(
+              safeSlice.lastIndexOf('\n'),
+              safeSlice.lastIndexOf('. '),
+              safeSlice.lastIndexOf('! '),
+              safeSlice.lastIndexOf('? '),
+            );
+            const flushEnd = flushIdx >= emittedProseLen ? flushIdx + 1 : emittedProseLen;
+            if (flushEnd > emittedProseLen) {
+              const candidate = safeSlice.slice(emittedProseLen, flushEnd);
+              emittedProseLen = flushEnd;
+              const cleaned = filterStreamDeltaText(candidate);
+              if (cleaned) {
+                send({ type: 'delta', text: cleaned });
+              }
+            }
+          }
+        }
+        // Flush any remaining safe trailing prose that contains no internal tokens
+        const finalSafeLen = safeStreamProseLength(fullRawOutput);
+        if (finalSafeLen > emittedProseLen) {
+          const tail = filterStreamDeltaText(fullRawOutput.slice(emittedProseLen, finalSafeLen));
+          if (tail) {
+            send({ type: 'delta', text: tail });
+          }
+        }
+        if (streamAbort.signal.aborted) return;
+
+        const validated = validateEngineAnswer({
+          rawOutput: fullRawOutput,
+          retrievedSources: verifiedSources,
+          lang,
+          mode,
+          studyLevel,
+          revealAnswer,
+          question,
+          history,
+          provider: activeProvider,
+          model: selectedModel,
+          pgvectorCount: retrieval.pgvectorCount,
+          sefariaCount: retrieval.sefariaCount,
+        });
+
+        // 4. Optional authenticated persistence under PostgreSQL RLS
+        let savedSessionId: string | undefined = requestedSessionId;
+        let savedMessageId: string | undefined;
+
+        if (authedUser && !streamAbort.signal.aborted) {
+          try {
+            if (savedSessionId) {
+              // Confirm requested sessionId belongs to the authenticated user before appending messages
+              const owned = await authedUser.supabase
+                .from('torah_ai_sessions')
+                .update({ updated_at: new Date().toISOString() })
+                .eq('id', savedSessionId)
+                .eq('user_id', authedUser.userId)
+                .select('id')
+                .maybeSingle();
+              if (owned.error || !owned.data?.id) {
+                savedSessionId = undefined;
+              }
+            }
+
+            if (!savedSessionId) {
+              const title = question.slice(0, 80);
+              const sessPrimary = await authedUser.supabase
+                .from('torah_ai_sessions')
+                .insert({
+                  user_id: authedUser.userId,
+                  title,
+                  language: lang,
+                  topic_scope: scope,
+                  mode,
+                  study_level: studyLevel,
+                })
+                .select('id')
+                .single();
+              const sessFallback =
+                sessPrimary.error && isMissingColumnError(sessPrimary.error)
+                  ? await authedUser.supabase
+                      .from('torah_ai_sessions')
+                      .insert({
+                        user_id: authedUser.userId,
+                        title,
+                        language: lang,
+                        topic_scope: scope,
+                      })
+                      .select('id')
+                      .single()
+                  : null;
+              const sessId = sessPrimary.error ? sessFallback?.data?.id : sessPrimary.data?.id;
+              if (sessId) savedSessionId = String(sessId);
+            }
+
+            if (savedSessionId) {
+              await authedUser.supabase.from('torah_ai_messages').insert({
+                session_id: savedSessionId,
+                user_id: authedUser.userId,
+                role: 'user',
+                content: question,
+              });
+              const msgPrimary = await authedUser.supabase
+                .from('torah_ai_messages')
+                .insert({
+                  session_id: savedSessionId,
+                  user_id: authedUser.userId,
+                  role: 'assistant',
+                  content: validated.answer,
+                  learning_mode: mode,
+                  study_level: studyLevel,
+                  verification_status: validated.verificationStatus,
+                  uncertainty_note: validated.uncertaintyNote ?? null,
+                  clarification_question: validated.clarificationQuestion ?? null,
+                  citations: validated.citations,
+                  opinions: validated.opinions,
+                  ruling_breakdown: validated.rulingBreakdown,
+                  conflicts: validated.conflicts ?? [],
+                  layer_summary: validated.layerSummary ?? null,
+                  teacher_evaluation: validated.teacherEvaluation ?? null,
+                  daily_halachot: validated.dailyHalachot ?? [],
+                  structured_lesson: validated.structuredLesson ?? null,
+                  deep_study_layers: validated.deepStudyLayers ?? [],
+                  follow_ups: validated.followUps,
+                  provider: validated.provider,
+                  model: validated.model,
+                })
+                .select('id')
+                .single();
+              const msgFallback =
+                msgPrimary.error && isMissingColumnError(msgPrimary.error)
+                  ? await authedUser.supabase
+                      .from('torah_ai_messages')
+                      .insert({
+                        session_id: savedSessionId,
+                        user_id: authedUser.userId,
+                        role: 'assistant',
+                        content: validated.answer,
+                        verification_status: validated.verificationStatus,
+                        uncertainty_note: validated.uncertaintyNote ?? null,
+                        citations: validated.citations,
+                        opinions: validated.opinions,
+                        ruling_breakdown: validated.rulingBreakdown,
+                        follow_ups: validated.followUps,
+                        provider: validated.provider,
+                        model: validated.model,
+                      })
+                      .select('id')
+                      .single()
+                  : null;
+              const msgId = msgPrimary.error ? msgFallback?.data?.id : msgPrimary.data?.id;
+              if (msgId) savedMessageId = String(msgId);
+
+              // Record real study event (gracefully ignored if Stage 5 migration not yet applied)
+              try {
+                const evalResult = validated.teacherEvaluation;
+                const eventType =
+                  evalResult?.phase === 'evaluated' && typeof evalResult.isCorrect === 'boolean'
+                    ? evalResult.isCorrect
+                      ? 'answer_correct'
+                      : 'answer_incorrect'
+                    : validated.citations.length > 0
+                      ? 'topic_studied'
+                      : null;
+                if (eventType) {
+                  await authedUser.supabase.from('torah_study_events').insert({
+                    user_id: authedUser.userId,
+                    event_type: eventType,
+                    lesson_key: null,
+                    topic: (lessonTopic || question).slice(0, 140),
+                    topic_scope: scope,
+                    mode,
+                    study_level: studyLevel,
+                    metadata: {
+                      citationCount: validated.citations.length,
+                      verificationStatus: validated.verificationStatus,
+                    },
+                  });
+                }
+              } catch {
+                // Optional analytics table may not be migrated yet
+              }
+            }
+          } catch {
+            // Persistence failure never breaks delivering the verified answer stream
+          }
+        }
+
+        if (!streamAbort.signal.aborted) {
+          void recordPlatformUsageEvent({
+            requestId,
+            userId: authedUser?.userId ?? null,
+            subjectKey,
+            plan: effectivePlan,
+            mode,
+            provider: activeProvider,
+            model: selectedModel,
+            status: 'ok',
+            latencyMs: Date.now() - requestStartMs,
+            runtimeEnv,
+          });
+          const safePayload = validated.teacherEvaluation
+            ? {
+                ...validated,
+                teacherEvaluation: redactTeacherEvaluationForClient(validated.teacherEvaluation, {
+                  isPersistedForUser: Boolean(authedUser && savedMessageId),
+                }),
+              }
+            : validated;
+          send({
+            type: 'sources',
+            payload: safePayload,
+            savedSessionId,
+            savedMessageId,
+          });
+          send({ type: 'done' });
+        }
+      } catch (err) {
+        if (streamAbort.signal.aborted) return;
+        const isTimeout = err instanceof TorahProviderError && err.code === 'provider_timeout';
+        void recordPlatformUsageEvent({
+          requestId,
+          userId: authedUser?.userId ?? null,
+          subjectKey,
+          plan: effectivePlan,
+          mode,
+          provider: provider.provider,
+          model: provider.model,
+          status: isTimeout ? 'timeout' : 'error',
+          latencyMs: Date.now() - requestStartMs,
+          errorCode: err instanceof TorahProviderError ? err.code : 'internal_error',
+          runtimeEnv,
+        });
+        if (err instanceof TorahProviderError) {
+          send({
+            type: 'error',
+            code: err.code,
+            message: err.message,
+            status: err.status,
+          });
+        } else {
+          send({
+            type: 'error',
+            code: 'internal_error',
+            message: 'Unable to complete the Torah AI request. Please try again.',
+            status: 500,
+          });
+        }
+      } finally {
+        request.signal.removeEventListener('abort', onRequestAbort);
+        try {
+          controller.close();
+        } catch {
+          // Already closed
+        }
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+    },
+  });
+}
+
+export const Route = createFileRoute('/api/torah/ask')({
+  server: {
+    handlers: {
+      POST: ({ request }) => handleTorahAskPost(request),
+    },
+  },
+});
